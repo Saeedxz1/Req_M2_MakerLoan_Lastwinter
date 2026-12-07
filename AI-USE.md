@@ -1,6 +1,6 @@
 # AI-USE.md — Log of AI usage
 
-**Case:** MakerLoan · **Milestone:** 1 (branch `Itr1`) · **Course:** INCS508, Winter 2026
+**Case:** MakerLoan · **Milestones:** 1 (branch `Itr1`, sections 1–6) and 2 (branch `Itr2`, section 7) · **Course:** INCS508, Winter 2026
 
 Every AI interaction is documented below with: date, tool and team member; purpose and output produced; and how the output was verified, tested and modified.
 Please correct any entry that does not match what really happened.
@@ -45,3 +45,30 @@ The checks that were run are listed in the last column of Section 3 (automated S
 
 ## 6. Declaration
 Each team member has read the SRS and the prototype and can explain both.
+
+## 7. Milestone 2 (branch `Itr2`)
+
+### 7.1 Tools and inputs
+- Tool: Claude (Anthropic), chat interface with file, shell and browser tools; model Claude Opus 5.5. No other AI tool was used.
+- Inputs: screenshots of the Milestone 2 description (deliverables, tag format, grading rules, SRS and prototype guidelines, repository structure, checklist); the `Itr1` branch; the case PDF.
+- Team decisions given to the AI: delete feature F2 Reservations (chosen by Saeed Mahmoud from the options the AI listed); choose F6 from a client need in the case.
+
+### 7.2 Log of AI interactions
+| # | Date | Tool | Team member | Purpose | Output produced | How the output was verified, tested and modified |
+|---|---|---|---|---|---|---|
+| 13 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Plan Milestone 2: which feature to delete and what F6 should cover | Options with their effect on the business goals; recommendation to delete F2 and to add F6 Inventory and Finance Register (case: K2, DLO7, SH5, scope note SC1) | Saeed chose to delete F2. The F6 topic was checked against the case text: the relation to the finance register is left open (DLO7) and the finance department's records are expected to play a role. |
+| 14 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Create branch `Itr2` from `Itr1` | Branch `Itr2` | Checked with `git ls-remote`: at creation both branches pointed to the same commit; `Itr1` is not changed by any later step. |
+| 15 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Adjust the SRS: delete F2, add F6, fix all inconsistencies, tag every change | `M2/SRS.md` (moved from `M1/SRS.md`): `[deleted]` R04–R06 with their Iteration 1 text; `[new]` R16–R21; `[modified]` R01, R07, R11, R13, R14, R15; BR-02 and BR-03 retired, BR-08 added; sections 1–3, 5, 7 and the appendices updated | A script checked: 21 requirement headings in the exact tag format; each tag agrees with a text comparison against `Itr1` (the six untagged requirements are word-for-word unchanged); no ID reused; Section 7.1 agrees with Section 4; 18 active requirements (15 FR, 2 NFR, 1 C); no reference to reservations is left in an active requirement. |
+| 16 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Update the prototype to the adjusted SRS | `M2/prototype/`: reservations removed (dialog, course reservation, release, Reserved status); new Inventory view for F6; check-out, briefing check, notices, overdue list and report changed as R07, R11, R13, R14 and R15 now say | 81 headless-browser checks, all passing, including checks that no reservation function or view is left and that no R04–R06 tag remains. The demo script was run from top to bottom without a reset; it found one wording problem in step 15 (other overdue notices for Mona), which was fixed. |
+| 17 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Rewrite the prototype README (demo script) and add this section | `M2/prototype/README.md`, section 7 of this file | Demo timings re-run and confirmed (step 16 needs one extra +1 day for Lena's loan to pass 14 days). |
+| 18 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Publish the Milestone 2 files on `Itr2` | Commits through the browser, signed in as Saeedxz1: the `M1` files moved to `M2` and edited; `AI-USE.md` updated; `README.md` unchanged | Each edit was checked by SHA-256 before it was committed; afterwards the `Itr2` branch was cloned and compared with the local files, and `Itr1` was checked to be unchanged. |
+
+### 7.3 Team review of Milestone 2
+Each member reviews one part of the changes against the case description and the prototype, then fills in their own row and commits it from their own GitHub account.
+
+| Member | Part reviewed | SRS | Demo steps (`M2/prototype/README.md`) | Reviewed on | Findings |
+|---|---|---|---|---|---|
+| Ahmed Mohamed | F6: add, unique identifiers, edit (R16–R18) | 4.6, BR-08 | 9, 10, 11 | | |
+| Saeed Mahmoud | Deleted F2 and the modified R01, R07, R11 | 4.1–4.4 | 2, 4, 6 | | |
+| Ahmed Walid | F6: retire, change log, finance export (R19–R21) | 4.6, BR-08 | 12, 13, 14 | | |
+| Jana Harfouche | Modified R13, R14, R15 | 4.5 | 15, 16, 17 | | |
