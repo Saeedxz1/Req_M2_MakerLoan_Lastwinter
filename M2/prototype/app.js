@@ -1,8 +1,9 @@
-/* MakerLoan prototype — Milestone 1 (INCS508).
+/* MakerLoan prototype — Milestone 2 (INCS508).
  * Single-page app, no build step, no server. Data lives in the browser's localStorage so that
  * two tabs behave like two users of one system (see R02). The clock is simulated so that the
- * time-based requirements (R06, R13, R14) can be demonstrated in seconds.
- * Requirement IDs (R01–R15) and business rules (BR-01…BR-07) refer to M1/SRS.md.
+ * time-based requirements (R13, R14) can be demonstrated in seconds.
+ * Requirement IDs (R01–R21) and business rules (BR-01…BR-08) refer to M2/SRS.md.
+ * Iteration 2: F2 Reservations (R04–R06, BR-02, BR-03) removed; F6 Inventory and Finance Register (R16–R21) added.
  */
 (function () {
   'use strict';
@@ -13,13 +14,14 @@
   const RULES = {
     loanDays: { student: 7, staff: 14, lecturer: 14 }, // BR-01
     inHouseDueHour: 17,                                 // BR-01
-    reserveAheadDays: 14, pickupHour: 9, holdHours: 24, // BR-02
-    courseMax: 10,                                      // BR-03
     briefingCats: ['Power tools', 'VR headsets'],       // BR-04
     briefingValidDays: 365,                             // BR-04
     reminderHours: 24, overdueEveryHours: 72,           // BR-05
     lostAfterDays: 14,                                  // BR-06
-    conditions: ['good', 'damaged', 'incomplete']       // BR-07
+    conditions: ['good', 'damaged', 'incomplete'],      // BR-07
+    tagPattern: /^ML-\d{4}$/,                          // BR-08
+    financePattern: /^FIN-\d{4}-\d{4}$/,              // BR-08
+    retireReasons: ['lost', 'broken beyond repair', 'disposed'] // BR-08
   };
 
   /* ---------- Simulated university accounts (R12: sign-in only through university accounts) ---------- */
@@ -47,12 +49,11 @@
   const toInput = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const fmtDate = ms => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
   const fmtDT = ms => new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const dayDiff = (a, b) => Math.round((startOfDay(a) - startOfDay(b)) / DAY);
   const err = msg => ({ ok: false, msg });
   const good = (msg, extra) => Object.assign({ ok: true, msg }, extra || {});
 
   /* ---------- State ---------- */
-  const KEY = 'makerloan.v1';
+  const KEY = 'makerloan.v2';
   let S = null;
   let lastSync = Date.now();
   let me = null; // signed-in user of THIS tab (sessionStorage) — two tabs can be two different users
@@ -62,7 +63,7 @@
   function seed() {
     const t0 = new Date(); t0.setHours(10, 0, 0, 0);
     const now = t0.getTime();
-    const st = { rev: 1, now, seq: 100, items: [], loans: [], reservations: [], briefings: [], outbox: [] };
+    const st = { rev: 1, now, seq: 100, items: [], loans: [], briefings: [], outbox: [], changes: [] };
     // Catalog (A1: the real inventory is ~300 items; 28 are seeded for the demo)
     const defs = [
       ['Arduino Starter Kit', 'Electronics kits', 4, 'take-home'],
@@ -81,7 +82,7 @@
       ['Label Printer', 'Other', 1, 'in-makerspace only']
     ];
     let n = 0;
-    defs.forEach(d => { for (let i = 0; i < d[2]; i++) { n++; st.items.push({ id: 'i' + n, tag: 'ML-' + String(n).padStart(4, '0'), name: d[0], category: d[1], loanType: d[3], finance: 'FIN-2024-' + String(3000 + n * 7), flag: null }); } });
+    defs.forEach(d => { for (let i = 0; i < d[2]; i++) { n++; st.items.push({ id: 'i' + n, tag: 'ML-' + String(n).padStart(4, '0'), name: d[0], category: d[1], loanType: d[3], finance: 'FIN-2024-' + String(3000 + n * 7), flag: null, retired: null }); } });
     const byTag = t => st.items.find(i => i.tag === t);
     const nid = p => p + (++st.seq);
 
@@ -100,16 +101,14 @@
     loan('ML-0001', 's1001', now + 30 * HOUR - 7 * DAY, now + 30 * HOUR);      // due in 30 h → reminder after +6 h
     st.loans[3].reminderSent = false;
 
-    // Reservations
-    const res = (tag, uid, startMs, endMs, extra) => st.reservations.push(Object.assign({ id: nid('R'), itemId: byTag(tag).id, uid, start: startMs, end: endMs, status: 'active', course: null, groupId: null, createdAt: now }, extra || {}));
-    const today = startOfDay(now);
-    res('ML-0013', 's1002', today + RULES.pickupHour * HOUR, today + 2 * DAY + 17 * HOUR);   // pickup time already passed → released after +23 h
-    res('ML-0012', 's1002', today + 3 * DAY + RULES.pickupHour * HOUR, today + 5 * DAY + 17 * HOUR);
-    ['ML-0002', 'ML-0003', 'ML-0004'].forEach(t => res(t, 'l3001', today + 5 * DAY + RULES.pickupHour * HOUR, today + 6 * DAY + 17 * HOUR, { course: 'Embedded Systems Lab', groupId: 'G1' }));
+    // One item retired 12 days ago (R19, BR-08); in-makerspace only, so it has no take-home loan history
+    const printer = byTag('ML-0028');
+    printer.retired = { at: now - 12 * DAY, reason: 'broken beyond repair', by: 'm6001' };
+    st.changes.push({ id: nid('C'), at: now - 12 * DAY, by: 'm6001', action: 'retired', tag: printer.tag, before: 'in use', after: 'retired (broken beyond repair)' });
 
     // Closed loan history for the report (R15): deterministic pseudo-random data
     const rnd = mulberry32(2026);
-    const busy = new Set(st.loans.map(l => l.itemId).concat(st.reservations.map(r => r.itemId)));
+    const busy = new Set(st.loans.map(l => l.itemId));
     const pool = st.items.filter(i => i.loanType === 'take-home' && !busy.has(i.id) && !RULES.briefingCats.includes(i.category));
     const borrowers = USERS.filter(isBorrower);
     for (let k = 0; k < 70; k++) {
@@ -136,27 +135,17 @@
   const itemById = id => S.items.find(i => i.id === id);
   const itemByTag = tag => S.items.find(i => i.tag.toLowerCase() === String(tag).trim().toLowerCase());
   const activeLoan = itemId => S.loans.find(l => l.itemId === itemId && !l.returnedAt);
-  const activeRes = itemId => S.reservations.filter(r => r.itemId === itemId && r.status === 'active');
   const briefingRequired = cat => RULES.briefingCats.includes(cat);
   const validBriefing = (uid, cat) => S.briefings.some(b => b.uid === uid && b.category === cat && b.at + RULES.briefingValidDays * DAY > S.now);
 
-  function statusOf(item) {
-    if (item.flag) return 'Unavailable';
+  function statusOf(item) {                                                          // R01: three statuses; retired items are not listed
+    if (item.retired) return 'Retired';
     if (activeLoan(item.id)) return 'On loan';
-    if (activeRes(item.id).some(r => r.start <= S.now + 24 * HOUR && r.end >= S.now)) return 'Reserved';
+    if (item.flag) return 'Unavailable';
     return 'Available';
   }
+  const inCatalog = item => !item.retired;
   const badge = s => '<span class="badge b-' + s.toLowerCase().replace(' ', '') + '">' + esc(s) + '</span>';
-  const overlap = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
-
-  function conflict(item, start, end, opt) {
-    opt = opt || {};
-    const l = activeLoan(item.id);
-    if (l && overlap(start, end, l.outAt, Math.max(l.due, S.now))) return 'on loan until ' + fmtDT(l.due);
-    const r = activeRes(item.id).find(x => x.id !== opt.ignoreId && x.uid !== opt.ignoreUid && overlap(start, end, x.start, x.end));
-    if (r) return 'already reserved from ' + fmtDT(r.start) + ' to ' + fmtDT(r.end);
-    return null;
-  }
 
   function dueFor(user, item, from) {
     if (item.loanType === 'in-makerspace only') return startOfDay(from) + RULES.inHouseDueHour * HOUR;       // BR-01
@@ -169,16 +158,9 @@
     S.outbox.unshift({ id: 'N' + (++S.seq), at: S.now, to: uid, toName: u ? u.name : uid, toEmail: u ? emailOf(u) : '', type, subject, body });
   }
 
-  /* ---------- Time-based behaviour: R06 (release), R13 (notices), R14 (presumed lost) ---------- */
+  /* ---------- Time-based behaviour: R13 (notices), R14 (presumed lost) ---------- */
   function tick() {
-    S.reservations.forEach(r => {                                                       // R06 / BR-02
-      if (r.status === 'active' && S.now > r.start + RULES.holdHours * HOUR) {
-        r.status = 'released'; r.releasedAt = S.now;
-        const it = itemById(r.itemId);
-        notify(r.uid, 'released', 'Reservation released: ' + it.name, 'Your reservation of ' + it.name + ' (' + it.tag + ') for ' + fmtDT(r.start) + ' was not collected within ' + RULES.holdHours + ' hours and has been released.');
-      }
-    });
-    S.loans.filter(l => !l.returnedAt).forEach(l => {
+    S.loans.filter(l => !l.returnedAt && !l.writtenOff).forEach(l => {                  // R13/R14: written-off loans (R19) get no notices
       const it = itemById(l.itemId), u = userById(l.uid);
       if (!l.reminderSent && S.now < l.due && S.now >= l.due - RULES.reminderHours * HOUR) {  // R13 / BR-05
         l.reminderSent = true;
@@ -200,20 +182,6 @@
   function advance(hours) { for (let h = 0; h < hours; h++) { S.now += HOUR; tick(); } save(); }
 
   /* ---------- Operations (each returns {ok,msg}) ---------- */
-  function datesCheck(user, item, pickupStr, returnStr) {
-    if (!pickupStr || !returnStr) return err('Please choose a pickup date and a return date.');
-    const start = localDate(pickupStr, RULES.pickupHour), end = localDate(returnStr, RULES.inHouseDueHour);
-    const ahead = dayDiff(start, S.now);
-    if (ahead < 0) return err('The pickup date is in the past.');
-    if (ahead > RULES.reserveAheadDays) return err('Pickup must be at most ' + RULES.reserveAheadDays + ' days ahead (BR-02).');
-    const len = dayDiff(end, start);
-    if (len < 0) return err('The return date is before the pickup date.');
-    if (item.loanType === 'in-makerspace only' ? len > 0 : len > RULES.loanDays[user.group]) {
-      return err(item.loanType === 'in-makerspace only' ? 'This item is for use in the makerspace only: return on the pickup date (BR-01).' : 'The loan period for ' + user.group + 's is ' + RULES.loanDays[user.group] + ' days (BR-01).');
-    }
-    return { ok: true, start, end };
-  }
-
   function briefingCheck(user, item) {                                               // R11 / BR-04
     if (briefingRequired(item.category) && !validBriefing(user.id, item.category)) {
       return err(user.name + ' has no valid safety briefing for ' + item.category + ' (BR-04). Please attend a briefing first.');
@@ -221,46 +189,15 @@
     return null;
   }
 
-  function reserve(user, itemId, pickupStr, returnStr) {                             // R04
-    if (!isBorrower(user)) return err('Only borrowers can reserve.');
-    const item = itemById(itemId); if (!item) return err('Unknown item.');
-    if (item.flag) return err('This item is unavailable (needs inspection).');
-    const d = datesCheck(user, item, pickupStr, returnStr); if (!d.ok) return d;
-    const b = briefingCheck(user, item); if (b) return b;                            // R11
-    const c = conflict(item, d.start, d.end); if (c) return err('Not possible: the item is ' + c + '.');
-    S.reservations.push({ id: 'R' + (++S.seq), itemId, uid: user.id, start: d.start, end: d.end, status: 'active', course: null, groupId: null, createdAt: S.now });
-    save();
-    return good('Reserved ' + item.name + ' (' + item.tag + ') for pickup on ' + fmtDate(d.start) + ' at ' + String(RULES.pickupHour).padStart(2, '0') + ':00. Collect it within ' + RULES.holdHours + ' hours of that time (BR-02).');
-  }
-
-  function courseReserve(user, o) {                                                  // R05
-    if (user.role !== 'lecturer') return err('Only lecturers can make course reservations.');
-    if (!o.course || !o.course.trim()) return err('Please enter the course name.');
-    const qty = parseInt(o.qty, 10);
-    if (!(qty >= 1)) return err('Please enter the number of units.');
-    if (qty > RULES.courseMax) return err('A course reservation covers at most ' + RULES.courseMax + ' units (BR-03).');
-    const sample = S.items.find(i => i.category === o.category); if (!sample) return err('Unknown category.');
-    const b = briefingCheck(user, sample); if (b) return b;                          // R11
-    const d = datesCheck(user, sample, o.pickup, o.ret); if (!d.ok) return d;
-    const free = S.items.filter(i => i.category === o.category && !i.flag && !conflict(i, d.start, d.end));
-    if (free.length < qty) return err('Only ' + free.length + ' unit' + (free.length === 1 ? ' is' : 's are') + ' available in ' + o.category + ' for those dates. Nothing was reserved.');
-    const gid = 'G' + (++S.seq);
-    free.slice(0, qty).forEach(i => S.reservations.push({ id: 'R' + (++S.seq), itemId: i.id, uid: user.id, start: d.start, end: d.end, status: 'active', course: o.course.trim(), groupId: gid, createdAt: S.now }));
-    save();
-    return good('Reserved ' + qty + ' × ' + o.category + ' for "' + o.course.trim() + '" (' + fmtDate(d.start) + ' – ' + fmtDate(d.end) + ').');
-  }
-
   function checkout(actor, uid, tag) {                                               // R07
     if (actor.role !== 'assistant') return err('Only loan desk assistants record check-outs.');
     const b = userById(String(uid).trim()); if (!isBorrower(b)) return err('Unknown borrower ID "' + esc(uid) + '".');
     const item = itemByTag(tag); if (!item) return err('Unknown asset tag "' + esc(tag) + '".');
-    if (item.flag) return err(item.tag + ' is unavailable: it needs inspection (' + item.flag + ').');
+    if (item.retired) return err(item.tag + ' is retired (' + item.retired.reason + ', R19) and cannot be checked out.');
     const cur = activeLoan(item.id); if (cur) return err(item.tag + ' is already on loan to ' + userById(cur.uid).name + '.');
+    if (item.flag) return err(item.tag + ' is unavailable: it needs inspection (' + item.flag + ').');
     const bc = briefingCheck(b, item); if (bc) return bc;                            // R11
     const due = dueFor(b, item, S.now);
-    const c = conflict(item, S.now, due, { ignoreUid: b.id });
-    if (c) return err('Not possible: the item is ' + c + ' (it overlaps the loan period until ' + fmtDT(due) + ').');
-    activeRes(item.id).filter(r => r.uid === b.id && r.end >= S.now).forEach(r => { r.status = 'collected'; });
     S.loans.push({ id: 'L' + (++S.seq), itemId: item.id, uid: b.id, outAt: S.now, due, returnedAt: null, condition: null, reminderSent: (due - S.now) <= RULES.reminderHours * HOUR, lastOverdueAt: null, presumedLost: false, by: actor.id });
     save();
     return good('Checked out ' + item.name + ' (' + item.tag + ') to ' + b.name + '. Due: ' + fmtDT(due) + '.', { due });
@@ -300,12 +237,83 @@
     const late = returned.filter(l => l.returnedAt > l.due);
     const problem = returned.filter(l => l.condition !== 'good');
     const lost = loans.filter(l => l.presumedLost);
-    return { from, to, loans, perCat, returned: returned.length, late: late.length, problem, lost };
+    const retired = S.items.filter(i => i.retired && i.retired.at >= from && i.retired.at < to).sort((a, b) => a.retired.at - b.retired.at); // R15 / R19
+    return { from, to, loans, perCat, returned: returned.length, late: late.length, problem, lost, retired };
   }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const iso = ms => ms ? new Date(ms).toISOString() : '';
   function csv(rep) {
-    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const rows = [['loan_id', 'asset_tag', 'finance_asset_no', 'item', 'category', 'borrower', 'check_out', 'due', 'returned', 'condition', 'returned_late', 'presumed_lost']];
-    rep.loans.forEach(l => { const it = itemById(l.itemId); rows.push([l.id, it.tag, it.finance, it.name, it.category, userById(l.uid).name, new Date(l.outAt).toISOString(), new Date(l.due).toISOString(), l.returnedAt ? new Date(l.returnedAt).toISOString() : '', l.condition || '', l.returnedAt ? (l.returnedAt > l.due ? 'yes' : 'no') : '', l.presumedLost ? 'yes' : 'no']); });
+    const rows = [['record', 'loan_id', 'asset_tag', 'finance_asset_no', 'item', 'category', 'borrower', 'check_out', 'due', 'returned', 'condition', 'returned_late', 'presumed_lost', 'retired_on', 'retirement_reason']];
+    rep.loans.forEach(l => { const it = itemById(l.itemId); rows.push(['loan', l.id, it.tag, it.finance, it.name, it.category, userById(l.uid).name, iso(l.outAt), iso(l.due), iso(l.returnedAt), l.condition || '', l.returnedAt ? (l.returnedAt > l.due ? 'yes' : 'no') : '', l.presumedLost ? 'yes' : 'no', '', '']); });
+    rep.retired.forEach(it => rows.push(['retired item', '', it.tag, it.finance, it.name, it.category, '', '', '', '', '', '', '', iso(it.retired.at), it.retired.reason]));
+    return rows.map(r => r.map(q).join(',')).join('\n');
+  }
+
+  /* ---------- F6: inventory and finance register (R16–R21, BR-08) ---------- */
+  const isManager = u => !!u && u.role === 'manager';
+  function logChange(actor, action, item, before, after) {                           // R20: append-only log
+    S.changes.push({ id: 'C' + (++S.seq), at: S.now, by: actor.id, action, tag: item.tag, before, after });
+  }
+  const describe = it => [it.name, it.category, it.loanType, it.finance].join(' · ');
+  function identifierCheck(tag, finance, selfId) {                                   // R17 / BR-08 (retired items count too)
+    const t = S.items.find(i => i.id !== selfId && i.tag.toLowerCase() === tag.toLowerCase());
+    if (t) return err('Asset tag ' + tag + ' is already used by ' + t.name + ' (' + t.tag + (t.retired ? ', retired' : '') + ') (R17).');
+    const f = S.items.find(i => i.id !== selfId && i.finance.toLowerCase() === finance.toLowerCase());
+    if (f) return err('Finance asset number ' + finance + ' is already used by ' + f.name + ' (' + f.tag + (f.retired ? ', retired' : '') + ') (R17).');
+    return null;
+  }
+  function fieldsCheck(o) {
+    if (!o.name || !o.name.trim()) return err('Please enter the item name.');
+    if (!o.category || !o.category.trim()) return err('Please choose or enter a category.');
+    if (!['take-home', 'in-makerspace only'].includes(o.loanType)) return err('Please choose the loan type.');
+    if (!RULES.financePattern.test(String(o.finance || '').trim())) return err('The finance asset number must look like FIN-2026-0101 (BR-08).');
+    return null;
+  }
+  function addItem(actor, o) {                                                       // R16
+    if (!isManager(actor)) return err('Only the manager can add items (BR-08).');
+    const tag = String(o.tag || '').trim().toUpperCase();
+    if (!RULES.tagPattern.test(tag)) return err('The asset tag must look like ML-0029 (BR-08).');
+    const f = fieldsCheck(o); if (f) return f;
+    const finance = o.finance.trim().toUpperCase();
+    const dup = identifierCheck(tag, finance, null); if (dup) return dup;
+    const it = { id: 'i' + (++S.seq), tag, name: o.name.trim(), category: o.category.trim(), loanType: o.loanType, finance, flag: null, retired: null };
+    S.items.push(it);
+    logChange(actor, 'added', it, '—', describe(it));
+    save();
+    return good('Added ' + it.name + ' (' + it.tag + '). It is now in the catalog as Available.', { id: it.id });
+  }
+  function editItem(actor, itemId, o) {                                              // R18
+    if (!isManager(actor)) return err('Only the manager can edit items (BR-08).');
+    const it = itemById(itemId); if (!it) return err('Unknown item.');
+    if (it.retired) return err(it.tag + ' is retired and cannot be edited (R18).');
+    const f = fieldsCheck(o); if (f) return f;
+    const finance = o.finance.trim().toUpperCase();
+    const dup = identifierCheck(it.tag, finance, it.id); if (dup) return dup;
+    const before = describe(it);
+    Object.assign(it, { name: o.name.trim(), category: o.category.trim(), loanType: o.loanType, finance });
+    const after = describe(it);
+    if (after === before) return err('Nothing was changed.');
+    logChange(actor, 'edited', it, before, after);
+    save();
+    return good('Saved the changes to ' + it.tag + '. The asset tag stays ' + it.tag + '.');
+  }
+  function retireItem(actor, itemId, reason) {                                       // R19 / BR-08
+    if (!isManager(actor)) return err('Only the manager can retire items (BR-08).');
+    const it = itemById(itemId); if (!it) return err('Unknown item.');
+    if (it.retired) return err(it.tag + ' is already retired.');
+    if (!RULES.retireReasons.includes(reason)) return err('Please choose a retirement reason (BR-08).');
+    const l = activeLoan(it.id);
+    if (l && !(l.presumedLost && reason === 'lost')) return err(it.tag + ' is on loan to ' + userById(l.uid).name + '. An item on loan can only be retired as "lost" once its loan is presumed lost (BR-08).');
+    if (l) { l.writtenOff = true; l.writtenOffAt = S.now; }
+    it.retired = { at: S.now, reason, by: actor.id };
+    it.flag = null;
+    logChange(actor, 'retired', it, l ? 'on loan (presumed lost)' : 'in use', 'retired (' + reason + ')');
+    save();
+    return good('Retired ' + it.name + ' (' + it.tag + ') as "' + reason + '". It no longer appears in the catalog.' + (l ? ' The presumed-lost loan was written off.' : ''));
+  }
+  function financeCsv() {                                                            // R21
+    const rows = [['finance_asset_no', 'asset_tag', 'item', 'category', 'status', 'retired_on', 'retirement_reason']];
+    S.items.slice().sort((a, b) => a.tag.localeCompare(b.tag)).forEach(it => rows.push([it.finance, it.tag, it.name, it.category, statusOf(it), it.retired ? iso(it.retired.at) : '', it.retired ? it.retired.reason : '']));
     return rows.map(r => r.map(q).join(',')).join('\n');
   }
 
@@ -315,11 +323,11 @@
   const tx = { start: null, timer: null };
 
   const NAV = {
-    borrower: [['catalog', 'Catalog'], ['my', 'My loans & reservations'], ['outbox', 'Notifications']],
-    lecturer: [['catalog', 'Catalog'], ['course', 'Course reservation'], ['my', 'My loans & reservations'], ['outbox', 'Notifications']],
+    borrower: [['catalog', 'Catalog'], ['my', 'My loans'], ['outbox', 'Notifications']],
+    lecturer: [['catalog', 'Catalog'], ['my', 'My loans'], ['outbox', 'Notifications']],
     assistant: [['desk', 'Desk'], ['catalog', 'Catalog'], ['overdue', 'Overdue'], ['briefings', 'Briefings'], ['outbox', 'Notifications']],
     safety: [['briefings', 'Briefings'], ['catalog', 'Catalog'], ['outbox', 'Notifications']],
-    manager: [['reports', 'Reports'], ['overdue', 'Overdue'], ['catalog', 'Catalog'], ['outbox', 'Notifications']]
+    manager: [['inventory', 'Inventory'], ['reports', 'Reports'], ['overdue', 'Overdue'], ['catalog', 'Catalog'], ['outbox', 'Notifications']]
   };
   const staffSeesHolder = () => me && (me.role === 'assistant' || me.role === 'manager');
 
@@ -332,7 +340,7 @@
     if (!me) { main.innerHTML = loginView(); return; }
     const allowed = NAV[me.role].map(n => n[0]);
     if (!allowed.includes(view)) view = allowed[0];
-    const fn = { catalog: catalogView, my: myView, course: courseView, desk: deskView, overdue: overdueView, briefings: briefingsView, reports: reportsView, outbox: outboxView }[view];
+    const fn = { catalog: catalogView, my: myView, desk: deskView, overdue: overdueView, briefings: briefingsView, reports: reportsView, inventory: inventoryView, outbox: outboxView }[view];
     main.innerHTML = fn();
     if (view === 'catalog') renderCatalogRows();
     if (view === 'reports') runReport();
@@ -352,97 +360,63 @@
       '<div class="note">Tip: open a second browser tab and sign in as another user to see changes appear live (R02). Use "Show requirement tags" below to see which requirement each element demonstrates.</div>';
   }
 
-  /* --- R01 / R02 / R03 / R04: catalog --- */
+  /* --- R01 / R02 / R03: catalog --- */
   function catalogView() {
-    const cats = [...new Set(S.items.map(i => i.category))];
+    const cats = [...new Set(S.items.filter(inCatalog).map(i => i.category))].sort();
     return '<div class="card"><div class="row" style="justify-content:space-between"><h1>Equipment catalog</h1>' +
       '<span class="live" id="sync-indicator" data-req="R02"></span></div>' +
       '<div class="filters" data-req="R01">' +
       '<label>Search by name<br><input type="text" id="f-q" placeholder="e.g. camera" value="' + esc(F.q) + '"></label>' +
       '<label>Category<br><select id="f-cat"><option value="">All</option>' + cats.map(c => '<option' + (F.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label>' +
       '<label>Loan type<br><select id="f-type"><option value="">All</option><option value="take-home"' + (F.type === 'take-home' ? ' selected' : '') + '>Take-home</option><option value="in-makerspace only"' + (F.type === 'in-makerspace only' ? ' selected' : '') + '>In-makerspace only</option></select></label>' +
-      '<label>Availability<br><select id="f-status"><option value="">All</option>' + ['Available', 'Reserved', 'On loan', 'Unavailable'].map(s => '<option' + (F.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></label>' +
+      '<label>Availability<br><select id="f-status"><option value="">All</option>' + ['Available', 'On loan', 'Unavailable'].map(s => '<option' + (F.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></label>' +
       '<span class="muted small" id="f-count"></span></div>' +
       '<div class="tablewrap"><table id="catalog-table"><thead><tr><th>Asset tag</th><th>Item</th><th>Category</th><th>Loan type</th><th data-req="R01">Status</th><th data-req="R01">Expected return</th>' +
       (staffSeesHolder() ? '<th data-req="R03">Holder</th><th data-req="R03">Due</th>' : '') +
-      (isBorrower(me) ? '<th>Action</th>' : '') + '</tr></thead><tbody id="catalog-body"></tbody></table></div></div>';
+      '</tr></thead><tbody id="catalog-body"></tbody></table></div></div>';
   }
   function renderCatalogRows() {
     const body = $('#catalog-body'); if (!body) return;
     const q = F.q.trim().toLowerCase();
-    const rows = S.items.filter(i => (!q || i.name.toLowerCase().includes(q) || i.tag.toLowerCase().includes(q)) && (!F.cat || i.category === F.cat) && (!F.type || i.loanType === F.type) && (!F.status || statusOf(i) === F.status));
-    $('#f-count').textContent = rows.length + ' of ' + S.items.length + ' items';
+    const all = S.items.filter(inCatalog);                                            // R01: retired items are not listed
+    const rows = all.filter(i => (!q || i.name.toLowerCase().includes(q) || i.tag.toLowerCase().includes(q)) && (!F.cat || i.category === F.cat) && (!F.type || i.loanType === F.type) && (!F.status || statusOf(i) === F.status));
+    $('#f-count').textContent = rows.length + ' of ' + all.length + ' items';
     body.innerHTML = rows.map(i => {
       const st = statusOf(i), l = activeLoan(i.id);
       const exp = l ? fmtDate(l.due) : '—';
       let h = '<tr><td>' + esc(i.tag) + '</td><td>' + esc(i.name) + (briefingRequired(i.category) ? ' <span class="badge b-grey" title="BR-04" data-req="R11">Briefing required</span>' : '') + '</td><td>' + esc(i.category) + '</td><td>' + esc(i.loanType) + '</td><td>' + badge(st) + '</td><td>' + exp + '</td>';
       if (staffSeesHolder()) h += '<td>' + (l ? esc(userById(l.uid).name) + ' <span class="muted small">' + esc(l.uid) + '</span>' : '—') + '</td><td>' + (l ? fmtDT(l.due) + (l.due < S.now ? ' <span class="badge b-bad">overdue</span>' : '') : '—') + '</td>';
-      if (isBorrower(me)) h += '<td><button data-action="reserve" data-id="' + i.id + '"' + (i.flag ? ' disabled' : '') + '>Reserve</button></td>';
       return h + '</tr>';
     }).join('') || '<tr><td colspan="9">No items match.</td></tr>';
     updateSync();
   }
   function updateSync() { const el = $('#sync-indicator'); if (el) el.innerHTML = '<span class="dot"></span>Live · last synced ' + Math.max(0, Math.round((Date.now() - lastSync) / 1000)) + ' s ago'; }
 
-  /* --- Reserve dialog (R04, R11) --- */
-  let rdItem = null;
-  function openReserve(itemId) {
-    const it = itemById(itemId); rdItem = it;
-    $('#rd-item').textContent = it.name + ' (' + it.tag + ')';
-    const per = it.loanType === 'in-makerspace only' ? 'same day only' : RULES.loanDays[me.group] + ' days';
-    $('#rd-rules').textContent = 'Pickup at most ' + RULES.reserveAheadDays + ' days ahead; loan period ' + per + ' (BR-01, BR-02). Collect within ' + RULES.holdHours + ' h of pickup time or the reservation is released.';
-    const p = $('#rd-pickup'), r = $('#rd-return');
-    p.value = toInput(S.now + DAY); r.value = toInput(S.now + 2 * DAY);
-    $('#rd-msg').textContent = ''; $('#rd-msg').className = 'msg';
-    $('#reserve-dialog').showModal();
-  }
-
-  /* --- My loans & reservations (R06 visible here) --- */
+  /* --- My loans --- */
   function myView() {
     const loans = S.loans.filter(l => l.uid === me.id).sort((a, b) => b.outAt - a.outAt);
-    const res = S.reservations.filter(r => r.uid === me.id && !r.groupId).sort((a, b) => b.start - a.start);
-    return '<div class="grid two"><div class="card"><h2>My loans</h2>' + (loans.length ? '<div class="tablewrap"><table><thead><tr><th>Item</th><th>Out</th><th>Due</th><th>Status</th></tr></thead><tbody>' +
-      loans.slice(0, 12).map(l => { const it = itemById(l.itemId); const st = l.returnedAt ? '<span class="badge b-grey">returned ' + fmtDate(l.returnedAt) + '</span>' : (l.due < S.now ? '<span class="badge b-bad">overdue ' + Math.floor((S.now - l.due) / DAY) + ' d</span>' : '<span class="badge b-onloan">on loan</span>'); return '<tr><td>' + esc(it.name) + ' <span class="muted small">' + it.tag + '</span></td><td>' + fmtDate(l.outAt) + '</td><td>' + fmtDT(l.due) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted">No loans yet.</p>') + '</div>' +
-      '<div class="card" data-req="R06"><h2>My reservations</h2>' + (res.length ? '<div class="tablewrap"><table><thead><tr><th>Item</th><th>Pickup</th><th>Return</th><th>Status</th></tr></thead><tbody>' +
-      res.map(r => { const it = itemById(r.itemId); const b = { active: 'b-reserved', collected: 'b-grey', released: 'b-bad' }[r.status] || 'b-grey'; const label = r.status === 'released' ? 'released (not collected in time)' : r.status; return '<tr><td>' + esc(it.name) + ' <span class="muted small">' + it.tag + '</span></td><td>' + fmtDT(r.start) + '</td><td>' + fmtDate(r.end) + '</td><td><span class="badge ' + b + '">' + label + '</span></td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted">No reservations.</p>') +
-      '<p class="muted small">An uncollected reservation is released ' + RULES.holdHours + ' hours after the pickup time (BR-02). Use "+1 day" in the demo controls to see it.</p></div></div>';
-  }
-
-  /* --- R05 + R11: course reservation (lecturer) --- */
-  function courseView() {
-    const cats = [...new Set(S.items.map(i => i.category))];
-    const groups = {}; S.reservations.filter(r => r.uid === me.id && r.groupId).forEach(r => { (groups[r.groupId] = groups[r.groupId] || []).push(r); });
-    return '<div class="grid two"><div class="card" data-req="R05"><h1>Course reservation</h1>' +
-      '<p class="muted">Reserve several units of one category for a course session (at most ' + RULES.courseMax + ' units, BR-03). All units are reserved together or not at all.</p>' +
-      '<form id="course-form"><label>Course name <input type="text" id="c-name" value="Embedded Systems Lab" required></label>' +
-      '<label>Category <select id="c-cat">' + cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></label>' +
-      '<label>Units <input type="number" id="c-qty" min="1" max="99" value="3"></label>' +
-      '<label>Pickup date <input type="date" id="c-pick" value="' + toInput(S.now + 8 * DAY) + '"></label>' +
-      '<label>Return date <input type="date" id="c-ret" value="' + toInput(S.now + 9 * DAY) + '"></label>' +
-      '<button class="primary" type="submit">Reserve for course</button><div id="c-msg"></div></form></div>' +
-      '<div class="card"><h2>My course reservations</h2>' + (Object.keys(groups).length ? '<table><thead><tr><th>Course</th><th>Category</th><th>Units</th><th>Pickup</th><th>Status</th></tr></thead><tbody>' +
-      Object.values(groups).map(g => { const it = itemById(g[0].itemId); return '<tr><td>' + esc(g[0].course) + '</td><td>' + esc(it.category) + '</td><td>' + g.length + '</td><td>' + fmtDate(g[0].start) + '</td><td>' + [...new Set(g.map(x => x.status))].join(', ') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">None yet.</p>') + '</div></div>';
+    return '<div class="card"><h2>My loans</h2>' + (loans.length ? '<div class="tablewrap"><table><thead><tr><th>Item</th><th>Out</th><th>Due</th><th>Status</th></tr></thead><tbody>' +
+      loans.slice(0, 12).map(l => { const it = itemById(l.itemId); const st = l.returnedAt ? '<span class="badge b-grey">returned ' + fmtDate(l.returnedAt) + '</span>' : l.writtenOff ? '<span class="badge b-bad">written off as lost</span>' : (l.due < S.now ? '<span class="badge b-bad">overdue ' + Math.floor((S.now - l.due) / DAY) + ' d</span>' : '<span class="badge b-onloan">on loan</span>'); return '<tr><td>' + esc(it.name) + ' <span class="muted small">' + it.tag + '</span></td><td>' + fmtDate(l.outAt) + '</td><td>' + fmtDT(l.due) + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted">No loans yet.</p>') +
+      '<p class="muted small">Check availability and the expected return date in the Catalog, then borrow at the loan desk. Reservations are not part of this release (SRS Appendix C, T9).</p></div>';
   }
 
   /* --- R07 / R08 / R09: loan desk --- */
   function deskView() {
     const borrowers = USERS.filter(isBorrower);
     const active = S.loans.filter(l => !l.returnedAt).sort((a, b) => a.due - b.due);
-    const flagged = S.items.filter(i => i.flag);
-    const pick = S.reservations.filter(r => r.status === 'active' && r.start <= S.now + DAY).sort((a, b) => a.start - b.start);
+    const flagged = S.items.filter(i => i.flag && !i.retired);
     return '<div class="grid two"><div class="card" data-req="R07"><h2>Check-out</h2>' +
       '<form id="checkout-form" autocomplete="off"><label>Borrower ID <input type="text" id="co-user" list="dl-users" placeholder="e.g. s1001" required></label>' +
       '<datalist id="dl-users">' + borrowers.map(u => '<option value="' + u.id + '">' + esc(u.name) + ' (' + u.group + ')</option>').join('') + '</datalist>' +
       '<label>Asset tag <input type="text" id="co-tag" list="dl-tags" placeholder="e.g. ML-0012" required></label>' +
-      '<datalist id="dl-tags">' + S.items.map(i => '<option value="' + i.tag + '">' + esc(i.name) + '</option>').join('') + '</datalist>' +
+      '<datalist id="dl-tags">' + S.items.filter(inCatalog).map(i => '<option value="' + i.tag + '">' + esc(i.name) + '</option>').join('') + '</datalist>' +
       '<div class="row"><button class="primary" type="submit">Confirm check-out</button><span class="timer" id="tx-timer" data-req="R09">Timer: ready (target ≤ 60 s)</span></div>' +
-      '<div id="co-msg" data-req="R11"></div></form></div>' +
+      '<div id="co-msg" data-req="R07 R11"></div></form></div>' +
       '<div class="card" data-req="R08"><h2>Check-in</h2>' +
       '<form id="checkin-form"><label>Loan <select id="ci-loan"><option value="">— choose —</option>' + active.map(l => { const it = itemById(l.itemId); return '<option value="' + l.id + '">' + it.tag + ' ' + esc(it.name) + ' — ' + esc(userById(l.uid).name) + (l.due < S.now ? ' (OVERDUE)' : '') + '</option>'; }).join('') + '</select></label>' +
       '<fieldset><legend>Condition</legend>' + RULES.conditions.map((c, i) => '<label class="inline"><input type="radio" name="ci-cond" value="' + c + '"' + (i === 0 ? ' checked' : '') + '> ' + c + '</label> ').join('') + '</fieldset>' +
       '<p><button class="primary" type="submit">Confirm check-in</button></p><div id="ci-msg"></div></form></div></div>' +
-      '<div class="grid two"><div class="card" data-req="R08"><h2>Inspection list</h2>' + (flagged.length ? '<table><thead><tr><th>Item</th><th>Reason</th><th></th></tr></thead><tbody>' + flagged.map(i => '<tr><td>' + i.tag + ' ' + esc(i.name) + '</td><td>' + esc(i.flag) + '</td><td><button data-action="clearflag" data-id="' + i.id + '">Inspected — clear flag</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">No item is waiting for inspection.</p>') + '</div>' +
-      '<div class="card"><h2>Reservations to collect (next 24 h)</h2>' + (pick.length ? '<table><thead><tr><th>Item</th><th>Borrower</th><th>Pickup</th></tr></thead><tbody>' + pick.map(r => { const it = itemById(r.itemId); return '<tr><td>' + it.tag + ' ' + esc(it.name) + '</td><td>' + esc(userById(r.uid).name) + (r.course ? ' <span class="muted small">(' + esc(r.course) + ')</span>' : '') + '</td><td>' + fmtDT(r.start) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">Nothing to collect.</p>') + '</div></div>';
+      '<div class="card" data-req="R08"><h2>Inspection list</h2>' + (flagged.length ? '<table><thead><tr><th>Item</th><th>Reason</th><th></th></tr></thead><tbody>' + flagged.map(i => '<tr><td>' + i.tag + ' ' + esc(i.name) + '</td><td>' + esc(i.flag) + '</td><td><button data-action="clearflag" data-id="' + i.id + '">Inspected — clear flag</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">No item is waiting for inspection.</p>') + '</div>';
   }
   function txTick() {
     const el = $('#tx-timer'); if (!el || tx.start == null) return;
@@ -452,8 +426,8 @@
 
   /* --- R14: overdue list --- */
   function overdueView() {
-    const rows = S.loans.filter(l => !l.returnedAt && l.due < S.now).sort((a, b) => a.due - b.due);
-    return '<div class="card" data-req="R14"><h1>Overdue loans</h1><p class="muted">Loans overdue by more than ' + RULES.lostAfterDays + ' days are flagged "presumed lost" and the manager is notified (BR-06).</p>' +
+    const rows = S.loans.filter(l => !l.returnedAt && !l.writtenOff && l.due < S.now).sort((a, b) => a.due - b.due); // R14: written-off loans leave the list
+    return '<div class="card" data-req="R14"><h1>Overdue loans</h1><p class="muted">Loans overdue by more than ' + RULES.lostAfterDays + ' days are flagged "presumed lost" and the manager is notified (BR-06). The manager can retire a presumed-lost item as lost (R19); its loan is then written off and leaves this list.</p>' +
       (rows.length ? '<div class="tablewrap"><table><thead><tr><th>Borrower</th><th>Contact</th><th>Item</th><th>Due</th><th>Days overdue</th><th>Flag</th></tr></thead><tbody>' +
         rows.map(l => { const it = itemById(l.itemId), u = userById(l.uid), d = Math.floor((S.now - l.due) / DAY); return '<tr><td>' + esc(u.name) + '</td><td>' + esc(emailOf(u)) + '</td><td>' + it.tag + ' ' + esc(it.name) + '</td><td>' + fmtDT(l.due) + '</td><td>' + d + '</td><td>' + (l.presumedLost ? '<span class="badge b-bad">presumed lost</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted">No overdue loans.</p>') + '</div>';
   }
@@ -490,16 +464,58 @@
       '<h3>Loans per category</h3><table id="rp-cat"><tbody>' + Object.keys(r.perCat).sort().map(c => '<tr><td style="width:200px">' + esc(c) + '</td><td style="width:60px">' + r.perCat[c] + '</td><td><div class="bar" style="width:' + Math.round(100 * r.perCat[c] / max) + '%"></div></td></tr>').join('') + '</tbody></table>' +
       '<h3>Damaged, incomplete or presumed-lost items (with finance asset numbers)</h3>' + ((r.problem.length || r.lost.length) ? '<table id="rp-items"><thead><tr><th>Asset tag</th><th>Finance no.</th><th>Item</th><th>Event</th></tr></thead><tbody>' +
         r.problem.map(l => { const it = itemById(l.itemId); return '<tr><td>' + it.tag + '</td><td>' + it.finance + '</td><td>' + esc(it.name) + '</td><td>returned ' + l.condition + '</td></tr>'; }).join('') +
-        r.lost.map(l => { const it = itemById(l.itemId); return '<tr><td>' + it.tag + '</td><td>' + it.finance + '</td><td>' + esc(it.name) + '</td><td>presumed lost</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">None.</p>');
+        r.lost.map(l => { const it = itemById(l.itemId); return '<tr><td>' + it.tag + '</td><td>' + it.finance + '</td><td>' + esc(it.name) + '</td><td>presumed lost' + (l.writtenOff ? ', written off' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">None.</p>') +
+      '<h3>Items retired in the period (R19, with finance asset numbers)</h3>' + (r.retired.length ? '<table id="rp-retired"><thead><tr><th>Asset tag</th><th>Finance no.</th><th>Item</th><th>Retired on</th><th>Reason</th></tr></thead><tbody>' +
+        r.retired.map(it => '<tr><td>' + it.tag + '</td><td>' + it.finance + '</td><td>' + esc(it.name) + '</td><td>' + fmtDate(it.retired.at) + '</td><td>' + esc(it.retired.reason) + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">None.</p>');
   }
   function downloadCsv() {
     const rep = report($('#rp-from').value, $('#rp-to').value);
     const blob = new Blob([csv(rep)], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'makerloan-report-' + $('#rp-from').value + '_' + $('#rp-to').value + '.csv'; document.body.appendChild(a); a.click(); a.remove();
-    toast('CSV downloaded (' + rep.loans.length + ' loans).');
+    toast('CSV downloaded (' + rep.loans.length + ' loans, ' + rep.retired.length + ' retired items).');
   }
 
-  /* --- R13 (and R06/R14 notices): simulated e-mails --- */
+  /* --- F6: inventory (R16–R21) --- */
+  let editingId = null;
+  const loanTypeSelect = (id, v) => '<select id="' + id + '"><option value="take-home"' + (v === 'take-home' ? ' selected' : '') + '>take-home</option><option value="in-makerspace only"' + (v === 'in-makerspace only' ? ' selected' : '') + '>in-makerspace only</option></select>';
+  function nextTag() { const nums = S.items.map(i => parseInt(i.tag.slice(3), 10)).filter(n => n >= 0); return 'ML-' + String(Math.max(0, ...nums) + 1).padStart(4, '0'); }
+  function inventoryView() {
+    const cats = [...new Set(S.items.map(i => i.category))].sort();
+    const items = S.items.slice().sort((a, b) => a.tag.localeCompare(b.tag));
+    const ed = editingId ? itemById(editingId) : null;
+    const log = S.changes.slice().reverse();
+    return '<div class="grid two"><div class="card" data-req="R16 R17"><h1>Add an item</h1>' +
+      '<form id="add-form" autocomplete="off"><label>Asset tag <input type="text" id="ai-tag" value="' + nextTag() + '" required></label>' +
+      '<label>Name <input type="text" id="ai-name" placeholder="e.g. Prusa 3D Printer Kit" required></label>' +
+      '<label>Category <input type="text" id="ai-cat" list="dl-cats" placeholder="e.g. Other" required></label><datalist id="dl-cats">' + cats.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
+      '<label>Loan type ' + loanTypeSelect('ai-type', 'take-home') + '</label>' +
+      '<label>Finance asset number <input type="text" id="ai-fin" placeholder="FIN-2026-0101" required></label>' +
+      '<button class="primary" type="submit">Add item</button><div id="ai-msg"></div></form>' +
+      '<p class="muted small">Formats (BR-08): asset tag ML- and four digits; finance asset number FIN-, year, - and four digits. Both must be unique, also against retired items (R17).</p></div>' +
+      '<div class="card" data-req="R21"><h2>Finance register export</h2><p>A CSV file for the finance department\'s asset register: one row per item, retired items included, with finance asset number, asset tag, name, category, status and, for retired items, date and reason.</p>' +
+      '<button class="primary" data-action="fincsv">Export for finance register</button></div></div>' +
+      (ed ? '<div class="card" data-req="R18 R17"><h2>Edit ' + esc(ed.tag) + '</h2><form id="edit-form" autocomplete="off">' +
+        '<label>Asset tag <input type="text" id="ei-tag" value="' + esc(ed.tag) + '" readonly aria-readonly="true" title="The asset tag cannot be changed (R18)"></label>' +
+        '<label>Name <input type="text" id="ei-name" value="' + esc(ed.name) + '" required></label>' +
+        '<label>Category <input type="text" id="ei-cat" list="dl-cats" value="' + esc(ed.category) + '" required></label>' +
+        '<label>Loan type ' + loanTypeSelect('ei-type', ed.loanType) + '</label>' +
+        '<label>Finance asset number <input type="text" id="ei-fin" value="' + esc(ed.finance) + '" required></label>' +
+        '<div class="row"><button class="primary" type="submit">Save changes</button><button type="button" data-action="canceledit">Cancel</button></div><div id="ei-msg"></div></form></div>' : '') +
+      '<div class="card" data-req="R18 R19"><h2>Inventory</h2><div class="tablewrap"><table id="inv-table"><thead><tr><th>Asset tag</th><th>Item</th><th>Category</th><th>Loan type</th><th>Finance no.</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
+      items.map(it => { const st = statusOf(it); const l = activeLoan(it.id);
+        const retire = it.retired ? '' : '<select id="rr-' + it.id + '" aria-label="Retirement reason for ' + it.tag + '"><option value="">reason…</option>' + RULES.retireReasons.map(r => '<option>' + r + '</option>').join('') + '</select> <button data-action="retire" data-id="' + it.id + '">Retire</button>';
+        return '<tr><td>' + esc(it.tag) + '</td><td>' + esc(it.name) + '</td><td>' + esc(it.category) + '</td><td>' + esc(it.loanType) + '</td><td>' + esc(it.finance) + '</td><td>' + (it.retired ? '<span class="badge b-grey">retired ' + fmtDate(it.retired.at) + ' · ' + esc(it.retired.reason) + '</span>' : badge(st) + (l && l.presumedLost ? ' <span class="badge b-bad">presumed lost</span>' : '')) + '</td><td>' + (it.retired ? '<span class="muted small">kept for the records</span>' : '<button data-action="edititem" data-id="' + it.id + '">Edit</button> ' + retire) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><div id="inv-msg"></div></div>' +
+      '<div class="card" data-req="R20"><h2>Change log</h2><p class="muted small">Every addition, edit and retirement, newest first. Entries cannot be changed.</p>' + (log.length ? '<div class="tablewrap"><table id="log-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Item</th><th>Before</th><th>After</th></tr></thead><tbody>' +
+        log.map(c => '<tr><td>' + fmtDT(c.at) + '</td><td>' + esc(userById(c.by).name) + '</td><td>' + esc(c.action) + '</td><td>' + esc(c.tag) + '</td><td>' + esc(c.before) + '</td><td>' + esc(c.after) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="muted">No changes yet.</p>') + '</div>';
+  }
+  function downloadFinanceCsv() {
+    const blob = new Blob([financeCsv()], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'makerloan-asset-register-' + toInput(S.now) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    toast('Asset-register CSV downloaded (' + S.items.length + ' items).');
+  }
+
+  /* --- R13 (and R14 notices): simulated e-mails --- */
   function outboxView() {
     const all = me.role === 'assistant' || me.role === 'manager';
     const rows = S.outbox.filter(n => all || n.to === me.id);
@@ -514,12 +530,15 @@
     const act = a.dataset.action;
     if (act === 'login') { me = userById(a.dataset.id); sessionStorage.setItem('makerloan.user', me.id); view = NAV[me.role][0][0]; render(); }
     else if (act === 'logout') { me = null; sessionStorage.removeItem('makerloan.user'); render(); }
-    else if (act === 'reserve') openReserve(a.dataset.id);
     else if (act === 'adv') { advance(parseInt(a.dataset.h, 10)); render(); toast('Clock advanced: ' + fmtDT(S.now)); }
     else if (act === 'reset') { if (confirm('Reset all demo data?')) { localStorage.removeItem(KEY); seed(); save(); render(); toast('Demo data reset.'); } }
     else if (act === 'clearflag') { const r = clearFlag(me, a.dataset.id); toast(r.msg); render(); }
     else if (act === 'report') runReport();
     else if (act === 'csv') downloadCsv();
+    else if (act === 'fincsv') downloadFinanceCsv();
+    else if (act === 'edititem') { editingId = a.dataset.id; render(); const f = $('#ei-name'); if (f) f.focus(); }
+    else if (act === 'canceledit') { editingId = null; render(); }
+    else if (act === 'retire') { const r = retireItem(me, a.dataset.id, ($('#rr-' + a.dataset.id) || {}).value); if (r.ok) { if (editingId === a.dataset.id) editingId = null; render(); } $('#inv-msg').innerHTML = msgHtml(r); }
   });
 
   document.addEventListener('input', e => {
@@ -537,15 +556,14 @@
 
   document.addEventListener('submit', e => {
     const id = e.target.id;
-    if (id === 'reserve-form') {
+    if (id === 'add-form') {
       e.preventDefault();
-      const r = reserve(me, rdItem.id, $('#rd-pickup').value, $('#rd-return').value);
-      const m = $('#rd-msg'); m.textContent = (r.ok ? '✔ ' : '✖ ') + r.msg; m.className = 'msg ' + (r.ok ? 'okm' : 'err');
-      if (r.ok) { render(); setTimeout(() => $('#reserve-dialog').close(), 1400); }
-    } else if (id === 'course-form') {
+      const r = addItem(me, { tag: $('#ai-tag').value, name: $('#ai-name').value, category: $('#ai-cat').value, loanType: $('#ai-type').value, finance: $('#ai-fin').value });
+      if (r.ok) { render(); } $('#ai-msg').innerHTML = msgHtml(r);
+    } else if (id === 'edit-form') {
       e.preventDefault();
-      const r = courseReserve(me, { course: $('#c-name').value, category: $('#c-cat').value, qty: $('#c-qty').value, pickup: $('#c-pick').value, ret: $('#c-ret').value });
-      if (r.ok) { render(); } $('#c-msg').innerHTML = msgHtml(r);
+      const r = editItem(me, editingId, { name: $('#ei-name').value, category: $('#ei-cat').value, loanType: $('#ei-type').value, finance: $('#ei-fin').value });
+      if (r.ok) { editingId = null; render(); $('#inv-msg').innerHTML = msgHtml(r); } else $('#ei-msg').innerHTML = msgHtml(r);
     } else if (id === 'checkout-form') {
       e.preventDefault();
       const r = checkout(me, $('#co-user').value, $('#co-tag').value);
@@ -564,7 +582,6 @@
       if (r.ok) { render(); } $('#b-msg').innerHTML = msgHtml(r);
     }
   });
-  $('#rd-cancel').addEventListener('click', () => $('#reserve-dialog').close());
   $('#tags-toggle').addEventListener('change', e => { document.body.classList.toggle('show-tags', e.target.checked); try { sessionStorage.setItem('makerloan.tags', e.target.checked ? '1' : ''); } catch (x) { /* ignore */ } });
 
   /* ---------- R02: live status across tabs (storage events + 2 s polling) ---------- */
@@ -575,7 +592,7 @@
     if (view === 'catalog') { renderCatalogRows(); return; }
     const ae = document.activeElement;
     const typing = ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && $('#main').contains(ae);
-    if (!typing && view !== 'reports') render();
+    if (!typing && view !== 'reports' && !(view === 'inventory' && editingId)) render();
   }
   window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { S = JSON.parse(e.newValue); refreshExternal(); } });
   setInterval(() => {
@@ -591,5 +608,5 @@
   render();
 
   // Exposed for the automated tests in README (not used by the UI)
-  window.ML = { RULES, state: () => S, users: USERS, ops: { reserve, courseReserve, checkout, checkin, clearFlag, recordBriefing, report, csv, advance, statusOf, userById, itemByTag, tick }, reset: () => { localStorage.removeItem(KEY); seed(); save(); render(); } };
+  window.ML = { RULES, state: () => S, users: USERS, ops: { checkout, checkin, clearFlag, recordBriefing, report, csv, advance, statusOf, userById, itemByTag, tick, addItem, editItem, retireItem, financeCsv }, reset: () => { localStorage.removeItem(KEY); seed(); save(); render(); } };
 })();
