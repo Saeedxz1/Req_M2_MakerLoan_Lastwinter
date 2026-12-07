@@ -42,7 +42,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .filters label{margin:0}
 .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.8rem;font-weight:600;white-space:nowrap}
 .b-available{background:var(--ok-bg);color:var(--ok)}
-.b-reserved{background:var(--info-bg);color:var(--info)}
 .b-onloan{background:var(--warn-bg);color:var(--warn)}
 .b-unavailable{background:var(--bad-bg);color:var(--bad)}
 .b-grey{background:var(--grey-bg);color:#3b4350}
@@ -63,9 +62,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #demo-panel{position:fixed;left:0;right:0;bottom:0;background:#222a38;color:#fff;padding:8px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:20;font-size:.88rem}
 #demo-panel button{padding:3px 9px;font-size:.85rem}
 #clock{background:#0e1420;padding:3px 8px;border-radius:6px;font-variant-numeric:tabular-nums}
-dialog{border:1px solid var(--line);border-radius:12px;padding:18px;max-width:440px;width:94%}
-dialog::backdrop{background:rgba(0,0,0,.4)}
-dialog label{display:block}
 .timer{font-variant-numeric:tabular-nums;font-weight:600}
 .timer.over{color:var(--bad)}
 .note{background:var(--info-bg);border-left:4px solid var(--brand);padding:8px 10px;border-radius:4px;margin:8px 0}
@@ -76,3 +72,4 @@ dialog label{display:block}
 body.show-tags [data-req]{outline:2px dashed #c0392b;outline-offset:2px;position:relative}
 body.show-tags [data-req]::before{content:attr(data-req);position:absolute;top:-10px;left:4px;background:#c0392b;color:#fff;font:700 10px/14px system-ui;padding:0 5px;border-radius:3px;z-index:5;white-space:nowrap}
 body.show-tags th[data-req]::before{top:-2px}
+input[readonly]{background:#eef0f4;color:var(--muted)}
