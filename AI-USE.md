@@ -62,6 +62,7 @@ Each team member has read the SRS and the prototype and can explain both.
 | 16 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Update the prototype to the adjusted SRS | `M2/prototype/`: reservations removed (dialog, course reservation, release, Reserved status); new Inventory view for F6; check-out, briefing check, notices, overdue list and report changed as R07, R11, R13, R14 and R15 now say | 81 headless-browser checks, all passing, including checks that no reservation function or view is left and that no R04–R06 tag remains. The demo script was run from top to bottom without a reset; it found one wording problem in step 15 (other overdue notices for Mona), which was fixed. |
 | 17 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Rewrite the prototype README (demo script) and add this section | `M2/prototype/README.md`, section 7 of this file | Demo timings re-run and confirmed (step 16 needs one extra +1 day for Lena's loan to pass 14 days). |
 | 18 | 2026-12-07 | Claude Opus 5.5 | Saeed Mahmoud | Publish the Milestone 2 files on `Itr2` | Commits through the browser, signed in as Saeedxz1: the `M1` files moved to `M2` and edited; `AI-USE.md` updated; `README.md` unchanged | Each edit was checked by SHA-256 before it was committed; afterwards the `Itr2` branch was cloned and compared with the local files, and `Itr1` was checked to be unchanged. |
+| 20 | 2026-12-10 | Claude Opus 5.5 | Saeed Mahmoud | Review the deleted F2 and the modified R01, R07, R11 (Saeed's row in 7.3), at Saeed's request | Ran demo steps 2, 4 and 6 in a headless browser on the `Itr2` prototype; compared R04–R06 with `Itr1`; searched the SRS for remaining references to reservations; filled in Saeed's row in 7.3 | All checks of steps 2, 4 and 6 passed (one check's text match was corrected after confirming that no loan was created); R04–R06 statement and fit criterion identical to `Itr1`. The checks were run by the AI, not by Saeed in person. |
 
 ### 7.3 Team review of Milestone 2
 Each member reviews one part of the changes against the case description and the prototype, then fills in their own row and commits it from their own GitHub account.
@@ -69,6 +70,6 @@ Each member reviews one part of the changes against the case description and the
 | Member | Part reviewed | SRS | Demo steps (`M2/prototype/README.md`) | Reviewed on | Findings |
 |---|---|---|---|---|---|
 | Ahmed Mohamed | F6: add, unique identifiers, edit (R16–R18) | 4.6, BR-08 | 9, 10, 11 | | |
-| Saeed Mahmoud | Deleted F2 and the modified R01, R07, R11 | 4.1–4.4 | 2, 4, 6 | | |
+| Saeed Mahmoud | Deleted F2 and the modified R01, R07, R11 | 4.1–4.4 | 2, 4, 6 | 2026-12-10 | No issues found. Steps 2, 4 and 6 behave as R01, R07 and R11 say; R04–R06 are tagged `[deleted]` with their Iteration 1 text unchanged; reservations remain only where the SRS records their deletion. Checks run by Claude at Saeed's request (7.2, row 20). |
 | Ahmed Walid | F6: retire, change log, finance export (R19–R21) | 4.6, BR-08 | 12, 13, 14 | | |
 | Jana Harfouche | Modified R13, R14, R15 | 4.5 | 15, 16, 17 | | |
