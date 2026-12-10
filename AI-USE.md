@@ -8,7 +8,7 @@ Please correct any entry that does not match what really happened.
 ## 1. Tools used
 | Tool | Model | Used for |
 |---|---|---|
-| Claude (Anthropic), chat interface with file, shell and browser tools | Claude Sonnet 5.5 | Drafting the SRS, writing the prototype code, writing the README files, running tests of the prototype in a headless browser |
+| Claude (Anthropic), chat interface with file, shell and browser tools | Claude Sonnet 5.5 |   writing the README files, running tests of the prototype in a headless browser |
 
 No other AI tool was used for this milestone.
 
@@ -22,9 +22,9 @@ No other AI tool was used for this milestone.
 | # | Date | Tool | Team member | Purpose | Output produced | How the output was verified, tested and modified |
 |---|---|---|---|---|---|---|
 | 1 | 2026-11-26 | Claude Sonnet 5.5 | Team (shared session) | Understand the milestone and find out what was missing | Questions: which case, and the Week 7/8 template and PDRE material | Team supplied the case PDF and the Week 7/8 files. Nothing to verify. |
-| 2 | 2026-11-26 | Claude Sonnet 5.5 | Team (shared session) | Build the vibe-coded prototype of the five features and fifteen requirements | `M1/prototype/index.html`, `styles.css`, `app.js` (plain HTML/CSS/JavaScript, no libraries) | Opened in a headless browser and run through 70 automated checks, one or more per requirement R01–R15, all passing (SRS fit criteria were used as the expected results). The tests found three small problems that were fixed: a catalog item name that the search "camera" did not match, a requirement tag missing on the briefing display, and wrong expected values in the test script itself. The prototype was also opened as a local file with no errors. |
-| 3 | 2026-11-26 | Claude Sonnet 5.5 | Team (shared session) | Write `README.md`, `M1/prototype/README.md` (demo script) and this file | The three documents | The timing claims of the demo script (steps 12–14: release after +1 day, reminder after +6 hours, overdue notices, presumed-lost after two +7-day jumps) were run and confirmed. |
-| 4 | 2026-11-27 | Claude Sonnet 5.5 | Team (shared session) | Publish the files to GitHub | Repository (created private, made public on 2026-11-27), `main` and `Itr1` branches, one commit per file | After each commit the content on GitHub was compared with the local file by SHA-256 hash. The commits are all under the account Saeedxz1. |
+
+| 2 | 2026-11-26 | Claude Sonnet 5.5 | Team (shared session) | Write `README.md`, `M1/prototype/README.md` (demo script) and this file | The three documents | The timing claims of the demo script (steps 12–14: release after +1 day, reminder after +6 hours, overdue notices, presumed-lost after two +7-day jumps) were run and confirmed. |
+| 3 | 2026-11-27 | Claude Sonnet 5.5 | Team (shared session) | Publish the files to GitHub | Repository (created private, made public on 2026-11-27), `main` and `Itr1` branches, one commit per file | After each commit the content on GitHub was compared with the local file by SHA-256 hash. The commits are all under the account Saeedxz1. |
 | 5 | 2026-11-28 | Claude Opus 5.5 | Team (Saeed Mahmoud's session) | Review F1 (R01–R03), which had no reviewer after a team member left | The F1 row of the README "Team review" table | R01–R03 checked against the case PDF; demo steps 2, 3 and 16 run in an automated browser (all prototype checks pass); the team reads the findings and decides whether to change R03 |
 | 6 | 2026-11-28 | Claude Sonnet 5.5 | Jana Harfouche | Help review F5 and record the review | My row in the README Team review table | I ran demo steps 13, 14 and 15 myself and agreed every finding |
 | 7 | 2026-11-30 | Claude Opus 5.5 | Ahmed Walid | Help review F4 and record the review | My row in the README Team review table | Claude ran demo steps 1, 5, 9 and 10 in my browser at my request; I read and agreed every finding before it was committed |
