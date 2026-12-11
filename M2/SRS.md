@@ -449,7 +449,8 @@ The prototype is in `M2/prototype/` (run instructions in its README). Switching 
 | Term | Meaning |
 |---|---|
 | Item | One physical piece of equipment with a unique asset tag and a finance asset number (BR-08) |
-| Category | Group of similar items (e.g. Cameras, Power tools) |
+| Asset tag | The makerspace's own label on each item, in the form ML-nnnn (BR-08); unique and never reused, also after the item is retired (R17) |
+| Category | Group of similar items (e.g. Cameras, Power tools); a category name is the same whatever its upper or lower case |
 | Loan type | *Take-home* (may leave the makerspace) or *in-makerspace only* |
 | Status | *Available*, *On loan*, *Unavailable* (needs inspection). A retired item has no catalog status; in the finance register export (R21) its status is *Retired* |
 | Borrower | Student, staff member or lecturer with a university account |
