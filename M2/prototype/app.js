@@ -135,7 +135,9 @@
   const itemById = id => S.items.find(i => i.id === id);
   const itemByTag = tag => S.items.find(i => i.tag.toLowerCase() === String(tag).trim().toLowerCase());
   const activeLoan = itemId => S.loans.find(l => l.itemId === itemId && !l.returnedAt);
-  const briefingRequired = cat => RULES.briefingCats.includes(cat);
+  const briefingRequired = cat => RULES.briefingCats.some(c => c.toLowerCase() === String(cat || '').trim().toLowerCase());
+  // A category name is the same whatever its upper or lower case (glossary): reuse the existing spelling
+  const canonCat = cat => { const c = String(cat || '').trim(); const known = RULES.briefingCats.concat(S.items.map(i => i.category)).find(k => k.toLowerCase() === c.toLowerCase()); return known || c; };
   const validBriefing = (uid, cat) => S.briefings.some(b => b.uid === uid && b.category === cat && b.at + RULES.briefingValidDays * DAY > S.now);
 
   function statusOf(item) {                                                          // R01: three statuses; retired items are not listed
@@ -276,7 +278,7 @@
     const f = fieldsCheck(o); if (f) return f;
     const finance = o.finance.trim().toUpperCase();
     const dup = identifierCheck(tag, finance, null); if (dup) return dup;
-    const it = { id: 'i' + (++S.seq), tag, name: o.name.trim(), category: o.category.trim(), loanType: o.loanType, finance, flag: null, retired: null };
+    const it = { id: 'i' + (++S.seq), tag, name: o.name.trim(), category: canonCat(o.category), loanType: o.loanType, finance, flag: null, retired: null };
     S.items.push(it);
     logChange(actor, 'added', it, '—', describe(it));
     save();
@@ -290,7 +292,7 @@
     const finance = o.finance.trim().toUpperCase();
     const dup = identifierCheck(it.tag, finance, it.id); if (dup) return dup;
     const before = describe(it);
-    Object.assign(it, { name: o.name.trim(), category: o.category.trim(), loanType: o.loanType, finance });
+    Object.assign(it, { name: o.name.trim(), category: canonCat(o.category), loanType: o.loanType, finance });
     const after = describe(it);
     if (after === before) return err('Nothing was changed.');
     logChange(actor, 'edited', it, before, after);
