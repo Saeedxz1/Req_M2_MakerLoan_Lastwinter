@@ -331,7 +331,7 @@ The system shall let the manager retire an item with a reason of BR-08 when BR-0
 
 [new] R20 (FR, F6): **Inventory change log** · Priority: Medium
 The system shall record each addition, edit and retirement of an item with date, time, the person who made it and the changed values, and shall show the log to the manager without allowing it to be changed.
-*Fit criterion:* after the manager adds, edits and retires an item, the log shows three entries in that order with date, person and the values before and after; no entry can be edited or deleted.
+*Fit criterion:* after the manager adds, edits and retires an item, the log shows three entries, newest first, with date, person and the values before and after; no entry can be edited or deleted.
 
 [new] R21 (FR, F6): **Finance register export** · Priority: High
 The system shall let the manager export a CSV file for the finance department's asset register that lists every item, including retired items, with finance asset number, asset tag, name, category and current status and, for a retired item, the retirement date and reason.
@@ -451,7 +451,7 @@ The prototype is in `M2/prototype/` (run instructions in its README). Switching 
 | Item | One physical piece of equipment with a unique asset tag and a finance asset number (BR-08) |
 | Category | Group of similar items (e.g. Cameras, Power tools) |
 | Loan type | *Take-home* (may leave the makerspace) or *in-makerspace only* |
-| Status | *Available*, *On loan*, *Unavailable* (needs inspection). A retired item has no catalog status |
+| Status | *Available*, *On loan*, *Unavailable* (needs inspection). A retired item has no catalog status; in the finance register export (R21) its status is *Retired* |
 | Borrower | Student, staff member or lecturer with a university account |
 | Loan desk assistant | Student assistant who hands out and takes back equipment |
 | Briefing-required | Item category that needs a recorded safety briefing before use |
